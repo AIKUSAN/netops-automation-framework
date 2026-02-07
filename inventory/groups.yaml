@@ -1,0 +1,78 @@
+# Nornir Device Groups
+
+---
+# Production Groups
+core:
+  data:
+    environment: production
+    critical: true
+    change_window: "01:00-05:00 UTC"
+
+distribution:
+  data:
+    environment: production
+    critical: true
+    change_window: "01:00-05:00 UTC"
+
+access:
+  data:
+    environment: production
+    critical: false
+    change_window: "22:00-06:00 UTC"
+
+security:
+  data:
+    environment: production
+    critical: true
+    change_window: "02:00-04:00 UTC"
+
+edge:
+  data:
+    environment: production
+    critical: true
+    change_window: "00:00-04:00 UTC"
+
+# Testing Groups
+lab:
+  data:
+    environment: lab
+    critical: false
+    change_window: "anytime"
+
+testing:
+  data:
+    environment: testing
+    critical: false
+    change_window: "anytime"
+
+# Environment Groups
+production:
+  data:
+    auto_remediation: true
+    require_approval: true
+    backup_retention_days: 90
+
+# Platform-specific settings
+ios_devices:
+  connection_options:
+    napalm:
+      platform: ios
+      extras:
+        optional_args:
+          global_delay_factor: 2
+
+eos_devices:
+  connection_options:
+    napalm:
+      platform: eos
+      extras:
+        optional_args:
+          global_delay_factor: 1
+
+junos_devices:
+  connection_options:
+    napalm:
+      platform: junos
+      extras:
+        optional_args:
+          global_delay_factor: 2

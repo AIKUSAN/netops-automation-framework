@@ -1,0 +1,226 @@
+{
+  "name": "AI Config Validation Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "config-validation",
+        "options": {}
+      },
+      "name": "Webhook - Config Submission",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://netops-api:8000/api/v1/ai/analyze",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "config_diff",
+              "value": "={{ $json.config_diff }}"
+            },
+            {
+              "name": "device_type",
+              "value": "={{ $json.device_type }}"
+            },
+            {
+              "name": "use_model",
+              "value": "gemini"
+            }
+          ]
+        }
+      },
+      "name": "Gemini - Risk Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [450, 200]
+    },
+    {
+      "parameters": {
+        "url": "http://netops-api:8000/api/v1/ai/analyze",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "config_diff",
+              "value": "={{ $json.config_diff }}"
+            },
+            {
+              "name": "device_type",
+              "value": "={{ $json.device_type }}"
+            },
+            {
+              "name": "use_model",
+              "value": "claude"
+            }
+          ]
+        }
+      },
+      "name": "Claude - Detailed Explanation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [450, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const geminiResult = $input.item.json;\nconst claudeResult = $('Claude - Detailed Explanation').first().json;\n\nreturn {\n  json: {\n    device: $json.device,\n    gemini_analysis: {\n      risk_level: geminiResult.risk_level,\n      summary: geminiResult.analysis,\n      recommendations: geminiResult.recommendations\n    },\n    claude_analysis: {\n      summary: claudeResult.analysis,\n      detailed_explanation: claudeResult.recommendations\n    },\n    consensus_risk: geminiResult.risk_level === claudeResult.risk_level ? geminiResult.risk_level : 'needs_review',\n    timestamp: new Date().toISOString()\n  }\n};"
+      },
+      "name": "Merge AI Insights",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.consensus_risk }}",
+              "operation": "equals",
+              "value2": "low"
+            }
+          ]
+        }
+      },
+      "name": "Auto-Approve Safe Changes?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://netops-api:8000/api/v1/remediate",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "device",
+              "value": "={{ $json.device }}"
+            },
+            {
+              "name": "dry_run",
+              "value": false
+            },
+            {
+              "name": "force",
+              "value": true
+            }
+          ]
+        }
+      },
+      "name": "Auto-Apply Changes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1050, 200]
+    },
+    {
+      "parameters": {
+        "webhookUri": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "text": "⚠️ *Manual Approval Required*\n\n*Device:* `={{ $json.device }}`\n*Risk Level:* {{ $json.consensus_risk }}\n\n*Gemini Says:* {{ $json.gemini_analysis.summary }}\n*Claude Says:* {{ $json.claude_analysis.summary }}\n\nPlease review and approve manually.",
+        "options": {}
+      },
+      "name": "Slack - Approval Request",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1050, 400]
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "INSERT INTO config_validations (device, gemini_risk, claude_risk, consensus_risk, auto_approved, timestamp) VALUES ('={{ $json.device }}', '={{ $json.gemini_analysis.risk_level }}', '={{ $json.claude_analysis.risk_level }}', '={{ $json.consensus_risk }}', {{ $json.consensus_risk === 'low' }}, NOW())"
+      },
+      "name": "Log to Database",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - Config Submission": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Risk Analysis",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Claude - Detailed Explanation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Risk Analysis": {
+      "main": [
+        [
+          {
+            "node": "Merge AI Insights",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge AI Insights": {
+      "main": [
+        [
+          {
+            "node": "Auto-Approve Safe Changes?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Approve Safe Changes?": {
+      "main": [
+        [
+          {
+            "node": "Auto-Apply Changes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack - Approval Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Apply Changes": {
+      "main": [
+        [
+          {
+            "node": "Log to Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack - Approval Request": {
+      "main": [
+        [
+          {
+            "node": "Log to Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {},
+  "versionId": "2.0",
+  "id": "ai-config-validation",
+  "tags": ["ai-validation", "gemini", "claude", "approval-workflow"]
+}

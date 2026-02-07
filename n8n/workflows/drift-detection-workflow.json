@@ -1,0 +1,297 @@
+{
+  "name": "NetOps - Drift Detection & Remediation",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "config-change",
+        "options": {}
+      },
+      "name": "Webhook - Git Push",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "drift-detection-webhook"
+    },
+    {
+      "parameters": {
+        "url": "http://netops-api:8000/api/v1/drift/check",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.NETOPS_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "device",
+              "value": "={{ $json[\"device\"] }}"
+            },
+            {
+              "name": "check_all",
+              "value": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Check Drift - API Call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json[\"drifts_detected\"] }}",
+              "operation": "larger",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "name": "Drift Detected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://netops-api:8000/api/v1/ai/analyze",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "config_diff",
+              "value": "={{ $json[\"results\"][0][\"diff\"] }}"
+            },
+            {
+              "name": "device_type",
+              "value": "={{ $json[\"results\"][0][\"platform\"] }}"
+            },
+            {
+              "name": "use_model",
+              "value": "gemini"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Gemini - Analyze Drift",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [850, 200]
+    },
+    {
+      "parameters": {
+        "url": "http://netops-api:8000/api/v1/ai/analyze",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "config_diff",
+              "value": "={{ $json[\"results\"][0][\"diff\"] }}"
+            },
+            {
+              "name": "device_type",
+              "value": "={{ $json[\"results\"][0][\"platform\"] }}"
+            },
+            {
+              "name": "use_model",
+              "value": "claude"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Claude - Explain Changes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [850, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json[\"risk_level\"] }}",
+              "operation": "notEqual",
+              "value2": "critical"
+            }
+          ]
+        }
+      },
+      "name": "Safe to Auto-Remediate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://netops-api:8000/api/v1/remediate",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "device",
+              "value": "={{ $json[\"device\"] }}"
+            },
+            {
+              "name": "dry_run",
+              "value": false
+            },
+            {
+              "name": "force",
+              "value": false
+            },
+            {
+              "name": "backup",
+              "value": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Auto-Remediate Device",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1250, 200]
+    },
+    {
+      "parameters": {
+        "webhookUri": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "text": "🚨 *Critical Drift Detected - Manual Review Required*\n\n*Device:* `={{ $json[\"device\"] }}`\n*Risk Level:* CRITICAL\n*Gemini Analysis:* {{ $json[\"gemini_analysis\"][\"summary\"] }}\n\n*Action Required:* Please review and remediate manually",
+        "options": {}
+      },
+      "name": "Slack - Critical Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1250, 400]
+    },
+    {
+      "parameters": {
+        "webhookUri": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "text": "✅ *Auto-Remediation Successful*\n\n*Device:* `={{ $json[\"device\"] }}`\n*Changes Applied:* {{ $json[\"changes_applied\"].length }}\n*Duration:* {{ $json[\"duration_seconds\"] }}s\n*Backup File:* {{ $json[\"backup_file\"] }}",
+        "options": {}
+      },
+      "name": "Slack - Success Notification",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1450, 200]
+    },
+    {
+      "parameters": {
+        "operation": "log",
+        "logLevel": "info",
+        "message": "=json={{ JSON.stringify($json, null, 2) }}"
+      },
+      "name": "Log - No Drift",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [850, 500]
+    }
+  ],
+  "connections": {
+    "Webhook - Git Push": {
+      "main": [
+        [
+          {
+            "node": "Check Drift - API Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Drift - API Call": {
+      "main": [
+        [
+          {
+            "node": "Drift Detected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drift Detected?": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Analyze Drift",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Claude - Explain Changes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log - No Drift",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Analyze Drift": {
+      "main": [
+        [
+          {
+            "node": "Safe to Auto-Remediate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Safe to Auto-Remediate?": {
+      "main": [
+        [
+          {
+            "node": "Auto-Remediate Device",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack - Critical Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Remediate Device": {
+      "main": [
+        [
+          {
+            "node": "Slack - Success Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {},
+  "versionId": "1.0",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "drift-detection-workflow",
+  "tags": ["network-automation", "drift-detection", "ai-analysis"]
+}

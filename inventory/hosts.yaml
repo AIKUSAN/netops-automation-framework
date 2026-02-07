@@ -1,0 +1,142 @@
+# Nornir Inventory - Network Devices
+
+---
+# Core Routers
+core-router-1:
+  hostname: 192.168.1.1
+  platform: cisco_ios
+  groups:
+    - core
+    - production
+  data:
+    site: datacenter-1
+    role: core-router
+    vendor: cisco
+
+core-router-2:
+  hostname: 192.168.1.2
+  platform: cisco_ios
+  groups:
+    - core
+    - production
+  data:
+    site: datacenter-2
+    role: core-router
+    vendor: cisco
+
+# Distribution Switches
+dist-switch-1:
+  hostname: 192.168.2.1
+  platform: arista_eos
+  groups:
+    - distribution
+    - production
+  data:
+    site: datacenter-1
+    role: distribution
+    vendor: arista
+
+dist-switch-2:
+  hostname: 192.168.2.2
+  platform: arista_eos
+  groups:
+    - distribution
+    - production
+  data:
+    site: datacenter-2
+    role: distribution
+    vendor: arista
+
+# Access Switches
+access-switch-1:
+  hostname: 192.168.3.1
+  platform: cisco_ios
+  groups:
+    - access
+    - production
+  data:
+    site: office-1
+    role: access
+    vendor: cisco
+
+access-switch-2:
+  hostname: 192.168.3.2
+  platform: cisco_ios
+  groups:
+    - access
+    - production
+  data:
+    site: office-2
+    role: access
+    vendor: cisco
+
+# Firewalls
+firewall-1:
+  hostname: 192.168.4.1
+  platform: juniper_junos
+  groups:
+    - security
+    - production
+  data:
+    site: datacenter-1
+    role: firewall
+    vendor: juniper
+
+firewall-2:
+  hostname: 192.168.4.2
+  platform: juniper_junos
+  groups:
+    - security
+    - production
+  data:
+    site: datacenter-2
+    role: firewall
+    vendor: juniper
+
+# Edge Routers
+edge-router-1:
+  hostname: 192.168.5.1
+  platform: cisco_ios
+  groups:
+    - edge
+    - production
+  data:
+    site: datacenter-1
+    role: edge-router
+    vendor: cisco
+    bgp_asn: 65001
+
+edge-router-2:
+  hostname: 192.168.5.2
+  platform: cisco_ios
+  groups:
+    - edge
+    - production
+  data:
+    site: datacenter-2
+    role: edge-router
+    vendor: cisco
+    bgp_asn: 65002
+
+# Lab/Testing Devices
+lab-router-1:
+  hostname: 192.168.100.1
+  platform: cisco_ios
+  groups:
+    - lab
+    - testing
+  data:
+    site: lab
+    role: test-device
+    vendor: cisco
+
+lab-switch-1:
+  hostname: 192.168.100.2
+  platform: arista_eos
+  groups:
+    - lab
+    - testing
+  data:
+    site: lab
+    role: test-device
+    vendor: arista

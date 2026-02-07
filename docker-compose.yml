@@ -1,0 +1,148 @@
+version: '3.8'
+
+services:
+  # FastAPI Application
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: netops-api
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://netops:netops123@postgres:5432/netops_db
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - GEMINI_MODEL=gemini-1.5-pro
+      - CLAUDE_MODEL=claude-3-5-sonnet-20241022
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./app:/app/app
+      - ./inventory:/app/inventory
+      - ./templates:/app/templates
+    networks:
+      - netops-network
+    restart: unless-stopped
+
+  # Celery Worker for Background Tasks
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: netops-worker
+    command: celery -A app.tasks worker --loglevel=info
+    environment:
+      - DATABASE_URL=postgresql://netops:netops123@postgres:5432/netops_db
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./app:/app/app
+      - ./inventory:/app/inventory
+      - ./templates:/app/templates
+    networks:
+      - netops-network
+    restart: unless-stopped
+
+  # Redis - Task Queue & Cache
+  redis:
+    image: redis:7-alpine
+    container_name: netops-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - netops-network
+    restart: unless-stopped
+
+  # PostgreSQL - Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: netops-postgres
+    environment:
+      - POSTGRES_USER=netops
+      - POSTGRES_PASSWORD=netops123
+      - POSTGRES_DB=netops_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - netops-network
+    restart: unless-stopped
+
+  # n8n - Workflow Automation
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: netops-n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=admin123
+      - WEBHOOK_URL=http://n8n:5678/
+      - NETOPS_API_KEY=${NETOPS_API_KEY:-default-api-key}
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n/workflows:/workflows
+    networks:
+      - netops-network
+    restart: unless-stopped
+
+  # Prometheus - Metrics
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: netops-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    networks:
+      - netops-network
+    restart: unless-stopped
+
+  # Grafana - Dashboards
+  grafana:
+    image: grafana/grafana:latest
+    container_name: netops-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+    depends_on:
+      - prometheus
+    networks:
+      - netops-network
+    restart: unless-stopped
+
+networks:
+  netops-network:
+    driver: bridge
+
+volumes:
+  redis-data:
+  postgres-data:
+  n8n-data:
+  prometheus-data:
+  grafana-data:

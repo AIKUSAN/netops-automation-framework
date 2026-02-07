@@ -1,0 +1,44 @@
+# Nornir Default Connection Settings
+
+---
+username: ${DEVICE_USERNAME:admin}
+password: ${DEVICE_PASSWORD:default_password}
+
+connection_options:
+  napalm:
+    extras:
+      optional_args:
+        # Common NAPALM settings
+        timeout: 60
+        keepalive: 30
+        
+  netmiko:
+    extras:
+      # Netmiko connection settings
+      timeout: 60
+      session_timeout: 60
+      auth_timeout: 30
+      banner_timeout: 15
+      
+      # Enable mode
+      secret: ${DEVICE_ENABLE_PASSWORD}
+      
+      # Session log for debugging
+      session_log: null
+      
+      # Fast CLI mode
+      fast_cli: false
+      
+      # Global delay factor (increase for slow devices)
+      global_delay_factor: 1
+
+data:
+  # Default device settings
+  domain: network.local
+  ntp_server: 192.168.1.100
+  dns_servers:
+    - 8.8.8.8
+    - 8.8.4.4
+  syslog_server: 192.168.1.101
+  snmp_community: public
+  timezone: UTC
